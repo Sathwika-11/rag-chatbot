@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG Chatbot</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        h1 { margin-bottom: 20px; color: #00d4ff; }
+        .container {
+            width: 700px;
+            background: #16213e;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+        .upload-section { display: flex; gap: 10px; margin-bottom: 10px; }
+        .upload-section input {
+            flex: 1; padding: 10px;
+            background: #0f3460; border: none;
+            border-radius: 8px; color: white;
+        }
+        .upload-section button {
+            padding: 10px 20px; background: #00d4ff;
+            border: none; border-radius: 8px;
+            cursor: pointer; font-weight: bold;
+        }
+        #uploadStatus { font-size: 13px; margin-bottom: 12px; color: #00ff99; }
+        #chatBox {
+            height: 350px; overflow-y: auto;
+            background: #0f3460; border-radius: 10px;
+            padding: 16px; margin-bottom: 16px;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .message { padding: 10px 14px; border-radius: 12px; max-width: 80%; }
+        .user { background: #00d4ff; color: black; align-self: flex-end; }
+        .bot { background: #1a1a2e; align-self: flex-start; line-height: 1.6; }
+        .sources { font-size: 12px; color: #aaa; margin-top: 6px; }
+        .input-section { display: flex; gap: 10px; }
+        input[type="text"] {
+            flex: 1; padding: 12px; border-radius: 8px;
+            border: none; background: #0f3460; color: white;
+        }
+        button {
+            padding: 12px 20px; background: #00d4ff;
+            border: none; border-radius: 8px; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<h1>🤖 RAG Chatbot</h1>
+
+<div class="container">
+    <div class="upload-section">
+        <input type="file" id="fileInput" />
+        <button onclick="uploadFile()">Upload</button>
+    </div>
+    <div id="uploadStatus"></div>
+    <div id="chatBox">
+        <div class="message bot">👋 Hello! Upload a document and ask me anything about it.</div>
+    </div>
+    <div class="input-section">
+        <input type="text" id="questionInput" placeholder="Ask a question about your document..."
+               onkeydown="if(event.key==='Enter') sendMessage()" />
+        <button onclick="sendMessage()">Send</button>
+    </div>
+</div>
+
+<script>
+    async function uploadFile() {
+        const fileInput = document.getElementById('fileInput');
+        const status = document.getElementById('uploadStatus');
+        if (!fileInput.files[0]) { status.innerText = "Select file first"; return; }
+        const formData = new FormData();
+        formData.append("file", fileInput.files[0]);
+        status.innerText = "Uploading...";
+        try {
+            const res = await fetch("/api/documents/upload", { method: "POST", body: formData });
+            const text = await res.text();
+            status.innerText = "✅ Document uploaded & indexed successfully";
+        } catch (err) {
+            status.innerText = "❌ Upload failed";
+        }
+    }
+
+    async function sendMessage() {
+        const input = document.getElementById("questionInput");
+        const chatBox = document.getElementById("chatBox");
+        const question = input.value.trim();
+        if (!question) return;
+
+        chatBox.innerHTML += `<div class="message user">${question}</div>`;
+        input.value = "";
+        chatBox.scrollTop = chatBox.scrollHeight;
+
+        try {
+            const res = await fetch("/api/chat", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({question})
+            });
+
+            const data = await res.json();
+
+            const answerText = (data.answer || "No answer found.")
+                .replace(/\n/g, "<br>");
+
+            const sourcesHtml = data.sources && data.sources.length > 0
+                ? `<div class="sources">📌 Sources:<br>${data.sources.map(s => "• " + s).join("<br>")}</div>`
+                : "";
+
+            chatBox.innerHTML += `
+                <div class="message bot">
+                    🤖 ${answerText}
+                    ${sourcesHtml}
+                </div>`;
+
+        } catch (err) {
+            chatBox.innerHTML += `<div class="message bot">❌ Error: ${err.message}</div>`;
+        }
+
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+</script>
+
+</body>
+</html>
